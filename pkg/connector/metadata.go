@@ -118,6 +118,8 @@ type MessageMetadata struct {
 	ContentURI  id.ContentURIString           `json:"content_uri,omitempty"`
 	Poll        *PollMetadata                 `json:"poll,omitempty"`
 	BotButtons  BotButtons                    `json:"bot_buttons,omitempty"`
+	// BotKeyboardHidden is set if the message removed the bot's reply keyboard.
+	BotKeyboardHidden bool `json:"bot_keyboard_hidden,omitempty"`
 }
 
 type PollMetadata struct {
