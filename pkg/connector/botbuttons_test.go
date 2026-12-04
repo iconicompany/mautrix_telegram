@@ -31,16 +31,16 @@ import (
 )
 
 func TestConvertReplyMarkup_Inline(t *testing.T) {
-	buttons := convertReplyMarkup(&tg.ReplyInlineMarkup{Rows: []tg.KeyboardButtonRow{
-		{Buttons: []tg.KeyboardButtonClass{
-			&tg.KeyboardButtonCallback{Text: "Yes", Data: []byte("y")},
-			&tg.KeyboardButtonCallback{Text: "No", Data: []byte("n")},
+	buttons := convertReplyMarkup(&tg.ReplyInlineMarkup{Rows: []tg.KeyboardInlineButtonRow{
+		{Buttons: []tg.KeyboardInlineButton{
+			{Text: "Yes", Type: &tg.InlineButtonTypeCallback{Data: []byte("y")}},
+			{Text: "No", Type: &tg.InlineButtonTypeCallback{Data: []byte("n")}},
 		}},
-		{Buttons: []tg.KeyboardButtonClass{
-			&tg.KeyboardButtonURL{Text: "Docs", URL: "https://example.com"},
-			&tg.KeyboardButtonCallback{Text: "Secret", Data: []byte("s"), RequiresPassword: true},
-			&tg.KeyboardButtonCopy{Text: "Copy", CopyText: "abc"},
-			&tg.KeyboardButtonSwitchInline{Text: "Share"},
+		{Buttons: []tg.KeyboardInlineButton{
+			{Text: "Docs", Type: &tg.InlineButtonTypeURL{URL: "https://example.com"}},
+			{Text: "Secret", Type: &tg.InlineButtonTypeCallback{Data: []byte("s"), RequiresPassword: true}},
+			{Text: "Copy", Type: &tg.InlineButtonTypeCopy{CopyText: "abc"}},
+			{Text: "Share", Type: &tg.InlineButtonTypeSwitchInline{}},
 		}},
 	}})
 	require.Len(t, buttons, 2)
@@ -58,9 +58,9 @@ func TestConvertReplyMarkup_Inline(t *testing.T) {
 
 func TestConvertReplyMarkup_Keyboard(t *testing.T) {
 	buttons := convertReplyMarkup(&tg.ReplyKeyboardMarkup{Rows: []tg.KeyboardButtonRow{
-		{Buttons: []tg.KeyboardButtonClass{
-			&tg.KeyboardButton{Text: "Menu"},
-			&tg.KeyboardButtonRequestPhone{Text: "Share phone"},
+		{Buttons: []tg.KeyboardButton{
+			{Text: "Menu", Type: &tg.ButtonTypeDefault{}},
+			{Text: "Share phone", Type: &tg.ButtonTypeRequestPhone{}},
 		}},
 	}})
 	assert.Equal(t, BotButtons{{

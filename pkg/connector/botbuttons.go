@@ -76,57 +76,71 @@ func (bb BotButtons) Get(number int) *BotButton {
 	return nil
 }
 
-func convertKeyboardButton(button tg.KeyboardButtonClass) BotButton {
-	converted := BotButton{Type: BotButtonUnsupported, Text: button.GetText()}
-	switch button := button.(type) {
-	case *tg.KeyboardButton:
-		converted.Type = BotButtonText
-	case *tg.KeyboardButtonCallback:
+func convertInlineButton(button tg.KeyboardInlineButton) BotButton {
+	converted := BotButton{Type: BotButtonUnsupported, Text: button.Text}
+	switch typ := button.Type.(type) {
+	case *tg.InlineButtonTypeCallback:
 		// Callbacks protected by 2FA would require the user's cloud password.
-		if !button.RequiresPassword {
+		if !typ.RequiresPassword {
 			converted.Type = BotButtonCallback
-			converted.Data = button.Data
+			converted.Data = typ.Data
 		}
-	case *tg.KeyboardButtonGame:
+	case *tg.InlineButtonTypeGame:
 		converted.Type = BotButtonGame
-	case *tg.KeyboardButtonURL:
+	case *tg.InlineButtonTypeURL:
 		converted.Type = BotButtonURL
-		converted.URL = button.URL
-	case *tg.KeyboardButtonURLAuth:
+		converted.URL = typ.URL
+	case *tg.InlineButtonTypeURLAuth:
 		converted.Type = BotButtonURL
-		converted.URL = button.URL
-	case *tg.KeyboardButtonWebView:
+		converted.URL = typ.URL
+	case *tg.InlineButtonTypeWebView:
 		converted.Type = BotButtonURL
-		converted.URL = button.URL
-	case *tg.KeyboardButtonSimpleWebView:
-		converted.Type = BotButtonURL
-		converted.URL = button.URL
-	case *tg.KeyboardButtonCopy:
+		converted.URL = typ.URL
+	case *tg.InlineButtonTypeCopy:
 		converted.Type = BotButtonCopy
-		converted.CopyText = button.CopyText
+		converted.CopyText = typ.CopyText
+	}
+	return converted
+}
+
+func convertReplyButton(button tg.KeyboardButton) BotButton {
+	converted := BotButton{Type: BotButtonUnsupported, Text: button.Text}
+	switch typ := button.Type.(type) {
+	case nil, *tg.ButtonTypeDefault:
+		converted.Type = BotButtonText
+	case *tg.ButtonTypeSimpleWebView:
+		converted.Type = BotButtonURL
+		converted.URL = typ.URL
 	}
 	return converted
 }
 
 func convertReplyMarkup(markup tg.ReplyMarkupClass) BotButtons {
-	var rows []tg.KeyboardButtonRow
+	var buttons BotButtons
+	add := func(row []BotButton) {
+		if len(row) > 0 {
+			buttons = append(buttons, row)
+		}
+	}
 	switch markup := markup.(type) {
 	case *tg.ReplyInlineMarkup:
-		rows = markup.Rows
+		for _, row := range markup.Rows {
+			convertedRow := make([]BotButton, 0, len(row.Buttons))
+			for _, button := range row.Buttons {
+				convertedRow = append(convertedRow, convertInlineButton(button))
+			}
+			add(convertedRow)
+		}
 	case *tg.ReplyKeyboardMarkup:
-		rows = markup.Rows
+		for _, row := range markup.Rows {
+			convertedRow := make([]BotButton, 0, len(row.Buttons))
+			for _, button := range row.Buttons {
+				convertedRow = append(convertedRow, convertReplyButton(button))
+			}
+			add(convertedRow)
+		}
 	default:
 		return nil
-	}
-	var buttons BotButtons
-	for _, row := range rows {
-		convertedRow := make([]BotButton, 0, len(row.Buttons))
-		for _, button := range row.Buttons {
-			convertedRow = append(convertedRow, convertKeyboardButton(button))
-		}
-		if len(convertedRow) > 0 {
-			buttons = append(buttons, convertedRow)
-		}
 	}
 	return buttons
 }
