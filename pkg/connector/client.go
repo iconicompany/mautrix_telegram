@@ -119,10 +119,9 @@ type TelegramClient struct {
 	telegramFmtParams *telegramfmt.FormatParams
 	matrixParser      *matrixfmt.HTMLParser
 
-	cachedContacts     *tg.ContactsContacts
-	cachedContactsHash int64
-	contactsLock       sync.Mutex
-	lastContactReq     time.Time
+	cachedContacts *tg.ContactsContacts
+	contactsLock   sync.Mutex
+	lastContactReq time.Time
 
 	resolvePhoneLock sync.Mutex
 	lastResolvePhone time.Time

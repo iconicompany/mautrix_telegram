@@ -35,7 +35,6 @@ import (
 
 	"go.mau.fi/mautrix-telegram/pkg/connector/ids"
 	"go.mau.fi/mautrix-telegram/pkg/connector/store"
-	"go.mau.fi/mautrix-telegram/pkg/gotd/telegram/query/hasher"
 	"go.mau.fi/mautrix-telegram/pkg/gotd/tg"
 	"go.mau.fi/mautrix-telegram/pkg/gotd/tgerr"
 )
@@ -291,7 +290,9 @@ func (tc *TelegramClient) GetContactList(ctx context.Context) (resp []*bridgev2.
 	var fresh bool
 	if time.Since(tc.lastContactReq) > 10*time.Minute {
 		_, err = APICallWithOnlyUserUpdates(ctx, tc, func() (*tg.ContactsContacts, error) {
-			c, err := tc.client.API().ContactsGetContacts(ctx, tc.cachedContactsHash)
+			// Always request the full list: the hash only covers user IDs, so Telegram would reply
+			// contactsNotModified when only the mutual flag of a contact has changed.
+			c, err := tc.client.API().ContactsGetContacts(ctx, 0)
 			if err != nil {
 				return nil, err
 			}
@@ -299,27 +300,12 @@ func (tc *TelegramClient) GetContactList(ctx context.Context) (resp []*bridgev2.
 			case *tg.ContactsContacts:
 				fresh = true
 				tc.cachedContacts = typedResp
-				userIDs := make([]int64, len(typedResp.Contacts))
-				for i, contact := range typedResp.Contacts {
-					userIDs[i] = contact.UserID
-				}
-				slices.Sort(userIDs)
-				var h hasher.Hasher
-				h.Update(uint64(typedResp.SavedCount))
-				for _, userID := range userIDs {
-					h.Update(uint64(userID))
-				}
-				tc.cachedContactsHash = h.Sum()
-			case *tg.ContactsContactsNotModified:
-				// No changes
-				return &tg.ContactsContacts{}, nil
 			default:
 				return nil, fmt.Errorf("unexpected contacts type: %T", c)
 			}
 			return tc.cachedContacts, nil
 		})
 		if err != nil {
-			tc.cachedContactsHash = 0
 			return nil, err
 		}
 		tc.lastContactReq = time.Now()
@@ -337,15 +323,43 @@ func (tc *TelegramClient) GetContactList(ctx context.Context) (resp []*bridgev2.
 			if r, err := tc.resolveUser(ctx, user); err != nil {
 				return nil, err
 			} else {
-				resp = append(resp, r)
+				resp = append(resp, addContactIdentifier(r, contact.Mutual))
 			}
 		} else if ghost, err := tc.main.Bridge.GetGhostByID(ctx, ids.MakeUserID(contact.UserID)); err != nil {
 			return nil, fmt.Errorf("failed to get ghost: %w", err)
 		} else {
-			resp = append(resp, tc.makeResolveIdentifierResponse(ghost, user, nil))
+			resp = append(resp, addContactIdentifier(tc.makeResolveIdentifierResponse(ghost, user, nil), contact.Mutual))
 		}
 	}
 	return resp, nil
+}
+
+const (
+	contactIdentifierMutual = "contact:mutual"
+	contactIdentifierOneWay = "contact:one-way"
+)
+
+// addContactIdentifier marks whether the contact has also saved this account.
+//
+// The mark depends on the login, so it must not be saved in the ghost, which is shared by all logins.
+// The provisioning API returns UserInfo.Identifiers instead of the ghost's only if the former is longer,
+// therefore the mark is appended to the longer of the two lists.
+func addContactIdentifier(resp *bridgev2.ResolveIdentifierResponse, mutual bool) *bridgev2.ResolveIdentifierResponse {
+	mark := contactIdentifierOneWay
+	if mutual {
+		mark = contactIdentifierMutual
+	}
+	var info bridgev2.UserInfo
+	if resp.UserInfo != nil {
+		info = *resp.UserInfo
+	}
+	identifiers := info.Identifiers
+	if resp.Ghost != nil && len(resp.Ghost.Identifiers) > len(identifiers) {
+		identifiers = resp.Ghost.Identifiers
+	}
+	info.Identifiers = append(slices.Clone(identifiers), mark)
+	resp.UserInfo = &info
+	return resp
 }
 
 // TODO support channels
