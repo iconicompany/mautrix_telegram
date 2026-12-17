@@ -358,7 +358,7 @@ func (tc *TelegramClient) convertToMatrix(
 	if cm.Parts[0].Extra == nil {
 		cm.Parts[0].Extra = make(map[string]any)
 	}
-	if externalURL := getMessageLink(msg); externalURL != "" {
+	if externalURL := tc.getMessageLink(ctx, msg); externalURL != "" {
 		cm.Parts[0].Extra["external_url"] = externalURL
 	}
 	if len(cm.Parts) > 1 {
@@ -378,19 +378,29 @@ func (tc *TelegramClient) convertToMatrix(
 	return
 }
 
-func getMessageLink(msg *tg.Message) string {
-	var chatID int64
-	switch peer := msg.PeerID.(type) {
-	case *tg.PeerChannel:
-		chatID = peer.ChannelID
-	default: // also PeerUser
+// getMessageLink links a channel post by its public username when the channel has one:
+// t.me/c/… only opens for members and differs from the link people copy in Telegram.
+func (tc *TelegramClient) getMessageLink(ctx context.Context, msg *tg.Message) string {
+	peer, ok := msg.PeerID.(*tg.PeerChannel)
+	if !ok {
 		return ""
 	}
-	topicID := rawGetTopicID(msg.ReplyTo)
-	if topicID > 0 {
-		return fmt.Sprintf("https://t.me/c/%d/%d/%d", chatID, topicID, msg.ID)
+	username, err := tc.main.Store.Username.Get(ctx, ids.PeerTypeChannel, peer.ChannelID)
+	if err != nil {
+		zerolog.Ctx(ctx).Warn().Err(err).Msg("Failed to get channel username for message link")
 	}
-	return fmt.Sprintf("https://t.me/c/%d/%d", chatID, msg.ID)
+	return messageLink(username, peer.ChannelID, rawGetTopicID(msg.ReplyTo), msg.ID)
+}
+
+func messageLink(username string, chatID int64, topicID, msgID int) string {
+	chat := username
+	if chat == "" {
+		chat = fmt.Sprintf("c/%d", chatID)
+	}
+	if topicID > 0 {
+		return fmt.Sprintf("https://t.me/%s/%d/%d", chat, topicID, msgID)
+	}
+	return fmt.Sprintf("https://t.me/%s/%d", chat, msgID)
 }
 
 func prepareMediaForCaption(part *bridgev2.ConvertedMessagePart) {
