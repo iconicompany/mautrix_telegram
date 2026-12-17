@@ -1234,10 +1234,15 @@ func (tc *TelegramClient) HandleMatrixReadReceipt(ctx context.Context, msg *brid
 
 		switch peerType {
 		case ids.PeerTypeUser, ids.PeerTypeChat:
-			_, readMessagesErr = tc.client.API().MessagesReadHistory(ctx, &tg.MessagesReadHistoryRequest{
+			var affected *tg.MessagesAffectedMessages
+			affected, readMessagesErr = tc.client.API().MessagesReadHistory(ctx, &tg.MessagesReadHistoryRequest{
 				Peer:  inputPeer,
 				MaxID: maxID,
 			})
+			// iconicompany: ответ Telegram на отметку прочтения — по нему разбираем «чат остался непрочитанным».
+			if readMessagesErr == nil {
+				log.Info().Int("max_id", maxID).Int("pts", affected.Pts).Int("pts_count", affected.PtsCount).Msg("marked history as read")
+			}
 		case ids.PeerTypeChannel:
 			if topicID != 0 {
 				_, readMessagesErr = tc.client.API().MessagesReadDiscussion(ctx, &tg.MessagesReadDiscussionRequest{
